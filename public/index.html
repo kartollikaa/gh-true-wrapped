@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>True GitHub Wrapped</title>
+<meta name="description" content="Your real year on GitHub, private repos included.">
+<meta property="og:title" content="True GitHub Wrapped">
+<meta property="og:description" content="Your real year on GitHub, private repos included.">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<main>
+  <h1>True GitHub Wrapped</h1>
+  <p id="lead"></p>
+  <form id="form">
+    <label for="login" id="login-label"></label>
+    <div class="row">
+      <input id="login" name="u" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="39" required>
+      <button id="go"></button>
+    </div>
+  </form>
+  <p id="status" role="status"></p>
+  <section id="result" hidden>
+    <img id="card" width="720" height="1280" alt="">
+    <div class="side">
+      <div id="themes" role="group"></div>
+      <div class="row">
+        <button id="save"></button>
+        <button id="share" class="quiet"></button>
+      </div>
+      <p id="hold" class="note"></p>
+      <div id="private" hidden>
+        <h2 id="private-title"></h2>
+        <p id="private-text"></p>
+        <button id="connect"></button>
+      </div>
+      <p id="skipped" class="note"></p>
+      <p id="about" class="note"></p>
+    </div>
+  </section>
+  <footer id="footer"></footer>
+</main>
+</body>
+</html>
