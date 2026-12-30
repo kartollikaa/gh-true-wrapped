@@ -1,12 +1,11 @@
-import { defaultYear, languageShares, mergeDays, mergeRepos, summarize } from './core.js';
+import { defaultYear, fullerDays, languageShares, parseCounted, summarize } from './core.js';
 import { drawCard, THEMES } from './card.js';
-import { loadAppRepos, ownDays, viewerLogin } from './github.js';
 import { lang, t } from './text.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const year = /^20\d\d$/.test(params.get('y') ?? '') ? Number(params.get('y')) : defaultYear(new Date());
-const config = await fetch('/api/config').then((r) => r.json()).catch(() => ({}));
+const counted = parseCounted(location.hash, year);
 
 let theme = 0;
 let current = null;
@@ -17,7 +16,7 @@ const say = (text) => { $('status').textContent = text; };
 
 function setText() {
   document.documentElement.lang = lang;
-  const map = { lead: 'lead', 'login-label': 'login', go: 'go', save: 'save', share: 'share', hold: 'hold', about: 'about', footer: 'footer' };
+  const map = { lead: 'lead', 'login-label': 'login', go: 'go', save: 'save', share: 'share', hold: 'hold', about: 'about', footer: 'footer', 'hidden-tip': 'hiddenTip', 'full-title': 'fullTitle', 'full-text': 'fullText', 'need-gh': 'needGh', copy: 'copy' };
   for (const [id, key] of Object.entries(map)) $(id).textContent = t[key];
   $('share').hidden = !navigator.canShare;
   THEMES.forEach((colors, i) => {
@@ -26,14 +25,6 @@ function setText() {
     button.onclick = () => { theme = i; render(); };
     $('themes').append(button);
   });
-}
-
-function offer(title, text, action, onclick) {
-  $('private').hidden = !config.clientId;
-  $('private-title').textContent = title;
-  $('private-text').textContent = text;
-  $('connect').textContent = action;
-  $('connect').onclick = onclick;
 }
 
 const loadAvatar = (url) => new Promise((done) => {
@@ -45,11 +36,11 @@ const loadAvatar = (url) => new Promise((done) => {
 });
 
 async function render() {
-  const { login, avatarImage, stars, days, repos } = current;
+  const { login, avatarImage, stars, days, languages } = current;
   [...$('themes').children].forEach((b, i) => { b.ariaPressed = String(i === theme); });
   blob = await drawCard({
     year, login, stars, days, theme, avatar: avatarImage,
-    summary: summarize(days), languages: languageShares(repos), site: location.host,
+    summary: summarize(days), languages, site: location.host,
   });
   URL.revokeObjectURL($('card').src);
   $('card').src = URL.createObjectURL(blob);
@@ -57,66 +48,25 @@ async function render() {
   $('result').hidden = false;
 }
 
-async function show(login) {
+async function show(login, own = null) {
   const mine = ++loads;
   say(t.loading);
-  $('skipped').textContent = '';
   const res = await fetch(`/api/stats?${new URLSearchParams({ u: login, y: year })}`).catch(() => null);
   const data = await res?.json().catch(() => null);
-  if (mine !== loads) return false;
-  if (!res?.ok || !data) { say(res?.status === 404 || res?.status === 400 ? t.not_found : t.failed); return false; }
+  if (mine !== loads) return;
+  if (!res?.ok || !data) { say(res?.status === 404 || res?.status === 400 ? t.not_found : t.failed); return; }
   const avatarImage = await loadAvatar(data.avatar);
-  if (mine !== loads) return false;
-  current = { ...data, avatarImage };
+  if (mine !== loads) return;
+  current = {
+    ...data, avatarImage,
+    days: own ? fullerDays(own.days, data.days).filter(([date]) => date <= data.days.at(-1)?.[0]) : data.days,
+    languages: own?.languages.length ? own.languages : languageShares(data.repos),
+  };
   $('login').value = data.login;
   await render();
-  say('');
-  offer(t.privateTitle, t.privateText, t.connect, signIn);
-  return true;
-}
-
-const base64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const random = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
-
-async function signIn() {
-  const state = random(), verifier = random();
-  sessionStorage.setItem('oauth', JSON.stringify({ state, verifier }));
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
-  location.assign(`https://github.com/login/oauth/authorize?${new URLSearchParams({
-    client_id: config.clientId, redirect_uri: `${location.origin}/`, state,
-    code_challenge: base64url(new Uint8Array(hash)), code_challenge_method: 'S256',
-  })}`);
-}
-
-async function finishSignIn() {
-  const saved = JSON.parse(sessionStorage.getItem('oauth') ?? 'null');
-  sessionStorage.removeItem('oauth');
-  const code = params.get('code');
-  if (!saved || saved.state !== params.get('state')) return null;
-  const res = await fetch('/api/token', { method: 'POST', body: JSON.stringify({ code, verifier: saved.verifier }) });
-  return res.ok ? (await res.json()).token : null;
-}
-
-async function showWithPrivate(token) {
-  const login = await viewerLogin(token);
-  if (!(await show(login))) return;
-  const mine = loads;
-  const lastDate = current.days.at(-1)?.[0] ?? '';
-  const days = await ownDays(token, year, lastDate).catch(() => []);
-  if (mine !== loads) return;
-  current.days = mergeDays(current.days, days);
-  await render();
-  const found = await loadAppRepos(token, login, year, (a, b) => { if (mine === loads) say(t.counting(a, b)); });
-  if (mine !== loads) return;
-  if (!found) {
-    offer(t.installTitle, t.installText, t.install, () => location.assign(`https://github.com/apps/${config.appSlug}/installations/new`));
-    return;
-  }
-  current.repos = mergeRepos(current.repos, found.repos);
-  await render();
-  $('private').hidden = true;
-  say(t.counted(found.repos.length));
-  if (found.skipped.length) $('skipped').textContent = t.skipped(found.skipped.length);
+  say(own ? t.counted : '');
+  $('full').hidden = Boolean(own);
+  $('hidden-tip').hidden = Boolean(own) || data.privateCount > 0;
 }
 
 $('form').onsubmit = (event) => {
@@ -134,16 +84,13 @@ $('share').onclick = () => {
   navigator.share(navigator.canShare({ files }) ? { files } : { url: location.origin }).catch(() => {});
 };
 
+$('copy').onclick = async () => {
+  await navigator.clipboard.writeText($('command').textContent);
+  $('copy').textContent = t.copied;
+};
+
 setText();
-if (params.has('installation_id') && config.clientId) {
-  signIn();
-} else if (params.has('code')) {
-  history.replaceState(null, '', '/');
-  say(t.loading);
-  const token = await finishSignIn().catch(() => null);
-  if (token) await showWithPrivate(token).catch(() => say(t.failed));
-  else say(t.login_failed);
-} else if (params.get('u')) {
+if (params.get('u')) {
   $('login').value = params.get('u');
-  show(params.get('u'));
+  show(params.get('u'), counted);
 }

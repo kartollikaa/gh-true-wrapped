@@ -59,20 +59,24 @@ function toPercent(entries) {
   return parts.map((p) => ({ name: p.name, percent: Math.floor(p.exact) + (bump.has(p) ? 1 : 0) }));
 }
 
-export function mergeRepos(publicRepos, appRepos) {
-  const known = new Set(publicRepos.map((r) => r.name));
-  return [...publicRepos, ...appRepos.filter((r) => !known.has(r.name))];
+/** Data that the gh command puts after "#" in the link: daily counts and language weights. */
+export function parseCounted(hash, year) {
+  const params = new URLSearchParams(hash.replace(/^#/, ''));
+  const counts = (params.get('d') ?? '').split('.');
+  if (counts.length < 1 || counts.length > 366 || !counts.every((n) => /^\d{1,5}$/.test(n))) return null;
+  const start = Date.UTC(year, 0, 1);
+  const weights = (params.get('l') ?? '').split(',').filter(Boolean).slice(0, 5).map((part) => {
+    const at = part.lastIndexOf(':');
+    return [part.slice(0, at).slice(0, 24), Number(part.slice(at + 1))];
+  }).filter(([name, weight]) => name && weight > 0 && Number.isFinite(weight));
+  return {
+    days: counts.map((n, i) => [new Date(start + i * 864e5).toISOString().slice(0, 10), Number(n)]),
+    languages: weights.length ? toPercent(weights) : [],
+  };
 }
 
-export function commitsInYear(contributors, login, year) {
-  const mine = contributors.find((c) => c.author?.login.toLowerCase() === login.toLowerCase());
-  const from = Date.UTC(year, 0, 1) / 1000, to = Date.UTC(year + 1, 0, 1) / 1000;
-  return (mine?.weeks ?? []).filter((w) => w.w >= from && w.w < to).reduce((s, w) => s + w.c, 0);
-}
-
-/** The public and the signed-in calendar each miss some activity, so take the fuller one per day. */
-export function mergeDays(a, b) {
-  const merged = new Map(a);
-  for (const [date, count] of b) merged.set(date, Math.max(count, merged.get(date) ?? 0));
-  return [...merged].sort(([x], [y]) => (x < y ? -1 : 1));
+/** Never merge the calendars day by day: they split days by different time zones, so the sum would grow. */
+export function fullerDays(counted, fromSite) {
+  const total = (days) => days.reduce((sum, d) => sum + d[1], 0);
+  return total(counted) >= total(fromSite) * 0.98 ? counted : fromSite;
 }

@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Counts your year with your own gh login and opens the card. Only totals reach the page.
+set -euo pipefail
+
+SITE="${TRUE_WRAPPED_SITE:-https://true-github-wrapped.workers.dev}"
+JOBS=6
+BATCH=8
+
+year="${1:-}"
+if [ -z "$year" ]; then
+  year=$(date -u +%Y)
+  if [ "$(date -u +%m)" = 01 ]; then year=$((year - 1)); fi
+fi
+if ! [[ $year =~ ^20[0-9][0-9]$ ]]; then echo "Usage: gh true-wrapped [year]" >&2; exit 1; fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+if ! gh api graphql -f query='query($from:DateTime!,$to:DateTime!){viewer{id login contributionsCollection(from:$from,to:$to){
+    restrictedContributionsCount contributionCalendar{weeks{contributionDays{date contributionCount}}}}}}' \
+  -f from="$year-01-01T00:00:00Z" -f to="$year-12-31T23:59:59Z" \
+  --jq '.data.viewer | .id, .login, .contributionsCollection.restrictedContributionsCount,
+    ([.contributionsCollection.contributionCalendar.weeks[].contributionDays[].contributionCount | tostring] | join("."))' \
+  > "$tmp/me"; then
+  echo "Sign in first: gh auth login" >&2; exit 1
+fi
+{ read -r id; read -r login; read -r hidden; read -r days; } < "$tmp/me"
+echo "Counting $year for @$login. Your token stays on this computer." >&2
+
+if [ "$hidden" = 0 ] && ! gh api -i user 2>/dev/null | grep -i '^x-oauth-scopes:' | grep -Eq '(^|[ ,])(read:)?user([,[:space:]]|$)'; then
+  echo "GitHub shows no private activity. If you have some, run this and start again:" >&2
+  echo "  gh auth refresh -h github.com -s read:user" >&2
+fi
+
+cursor=""
+while :; do
+  args=()
+  if [ -n "$cursor" ]; then args=(-f "after=$cursor"); fi
+  gh api graphql ${args[@]+"${args[@]}"} -f query='query($after:String){viewer{repositories(first:100,after:$after,
+      affiliations:[OWNER,COLLABORATOR,ORGANIZATION_MEMBER],ownerAffiliations:[OWNER,COLLABORATOR,ORGANIZATION_MEMBER],
+      orderBy:{field:PUSHED_AT,direction:DESC}){pageInfo{hasNextPage endCursor} nodes{id isFork pushedAt}}}}' \
+    --jq ".data.viewer.repositories | ([.nodes[] | select(. and .pushedAt)] ) as \$n |
+      (if .pageInfo.hasNextPage and ((\$n | last | .pushedAt // \"\") >= \"$year\") then .pageInfo.endCursor else \"-\" end),
+      (\$n[] | select(.isFork | not) | select(.pushedAt >= \"$year\") | .id)" > "$tmp/page" 2> "$tmp/err" || true
+  if ! [ -s "$tmp/page" ]; then cat "$tmp/err" >&2; exit 1; fi
+  cursor=$(head -n 1 "$tmp/page")
+  tail -n +2 "$tmp/page" >> "$tmp/ids"
+  if [ "$cursor" = - ]; then break; fi
+done
+total=$(wc -l < "$tmp/ids" | tr -d ' ')
+
+count_batch() {
+  local out query='{' i=0 repo try
+  out=$(mktemp "$tmp/part.XXXXXX")
+  for repo in "$@"; do
+    query+="r$i:node(id:\"$repo\"){...on Repository{languages(first:6,orderBy:{field:SIZE,direction:DESC}){edges{size node{name}}}
+      defaultBranchRef{target{...on Commit{history(author:{id:\"$id\"},since:\"$year-01-01T00:00:00Z\",until:\"$year-12-31T23:59:59Z\"){totalCount}}}}}}"
+    i=$((i + 1))
+  done
+  for try in 1 2 3; do
+    gh api graphql -f query="$query}" --jq '.data[] | select(.defaultBranchRef.target.history.totalCount > 0) |
+      (.defaultBranchRef.target.history.totalCount | sqrt) as $weight | ([.languages.edges[].size] | add) as $bytes |
+      ["repo", 1], (.languages.edges[] | [.node.name, $weight * .size / $bytes]) | @tsv' > "$out" 2> "$out.err" && break
+    # One blocked repo fails the whole answer, so ask for each repo on its own.
+    if [ "$#" -gt 1 ]; then
+      rm "$out"
+      for repo in "$@"; do count_batch "$repo"; done
+      return
+    fi
+    if [ "$try" = 3 ]; then printf 'skipped\t1\n' > "$out"; else sleep "$try"; fi
+  done
+  for repo in "$@"; do echo; done >> "$tmp/done"
+  printf '\r%s of %s repos' "$(wc -l < "$tmp/done" | tr -d ' ')" "$total" >&2
+}
+export -f count_batch
+export tmp id year total
+
+if [ "$total" -gt 0 ]; then
+  xargs -n "$BATCH" -P "$JOBS" bash -c 'count_batch "$@"' _ < "$tmp/ids"
+  echo >&2
+fi
+find "$tmp" -name 'part.*' ! -name '*.err' -exec cat {} + > "$tmp/all"
+
+sum_of() { awk -F '\t' -v key="$1" '$1 == key { n += $2 } END { print n + 0 }' "$tmp/all"; }
+skipped=$(sum_of skipped)
+echo "Your commits were found in $(sum_of repo) repos." >&2
+if [ "$skipped" -gt 0 ]; then echo "GitHub refused $skipped repos, so their languages are missing." >&2; fi
+
+languages=$(LC_ALL=C awk -F '\t' '$1 != "repo" && $1 != "skipped" { w[$1] += $2 } END { for (l in w) printf "%d\t%s\n", w[l] * 1000, l }' "$tmp/all" |
+  sort -rn | head -n 5 | awk -F '\t' '{ gsub(/%/, "%25", $2); gsub(/#/, "%23", $2); gsub(/\+/, "%2B", $2); gsub(/ /, "%20", $2); gsub(/&/, "%26", $2); printf "%s%s:%s", (NR > 1 ? "," : ""), $2, $1 }')
+
+url="$SITE/?u=$login&y=$year#d=$days&l=$languages"
+echo "$url"
+case "$(uname -s)" in
+  Darwin) open "$url" ;;
+  MINGW* | MSYS* | CYGWIN*) rundll32 url.dll,FileProtocolHandler "$url" ;;
+  *) xdg-open "$url" > /dev/null 2>&1 || true ;;
+esac

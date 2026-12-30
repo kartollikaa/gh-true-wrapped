@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { commitsInYear, defaultYear, languageShares, mergeDays, mergeRepos, shades, summarize } from '../public/core.js';
+import { defaultYear, fullerDays, languageShares, parseCounted, shades, summarize } from '../public/core.js';
 import { shapeStats } from '../src/worker.js';
 
 test('summary counts totals, longest streak and best periods', () => {
@@ -25,21 +25,20 @@ test('language percents always add up to 100', () => {
   assert.equal(shares.reduce((s, l) => s + l.percent, 0), 100);
 });
 
-test('a repo seen both publicly and by the app counts once', () => {
-  assert.equal(mergeRepos([{ name: 'a/x' }], [{ name: 'a/x' }, { name: 'a/y' }]).length, 2);
+test('link data from the command becomes days and percents', () => {
+  const { days, languages } = parseCounted('#d=0.12.3&l=C%2B%2B:3000,Go:1000', 2026);
+  assert.deepEqual(days, [['2026-01-01', 0], ['2026-01-02', 12], ['2026-01-03', 3]]);
+  assert.deepEqual(languages, [{ name: 'C++', percent: 75 }, { name: 'Go', percent: 25 }]);
 });
 
-test('merged calendar keeps the larger count of each day', () => {
-  assert.deepEqual(mergeDays([['2026-01-01', 5], ['2026-01-02', 1]], [['2026-01-02', 4]]), [['2026-01-01', 5], ['2026-01-02', 4]]);
+test('broken or missing link data is ignored', () => {
+  for (const hash of ['', '#d=', '#d=1.x', '#d=-5']) assert.equal(parseCounted(hash, 2026), null);
 });
 
-test('only the viewer’s own weeks of the year are counted', () => {
-  const week = (iso, c) => ({ w: Date.parse(iso) / 1000, c });
-  const list = [
-    { author: { login: 'Me' }, weeks: [week('2025-12-21', 7), week('2026-01-04', 3)] },
-    { author: null, weeks: [week('2026-01-04', 50)] },
-  ];
-  assert.equal(commitsInYear(list, 'me', 2026), 3);
+test('the command calendar wins unless the site clearly sees more', () => {
+  const own = [['2026-01-01', 99]];
+  assert.equal(fullerDays(own, [['2026-01-01', 100]]), own);
+  assert.notEqual(fullerDays(own, [['2026-01-01', 150]]), own);
 });
 
 test('January shows the previous year', () => {

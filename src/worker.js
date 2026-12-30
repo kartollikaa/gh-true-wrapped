@@ -66,32 +66,11 @@ async function stats(url, env) {
   return json(shapeStats(body.data.user, today), 200, 'public, max-age=600');
 }
 
-async function exchangeCode(request, url, env) {
-  if (request.headers.get('origin') !== url.origin) return json({ error: 'forbidden' }, 403);
-  const { code, verifier } = await request.json().catch(() => ({}));
-  if (typeof code !== 'string' || typeof verifier !== 'string') return json({ error: 'bad_request' }, 400);
-  const res = await fetch('https://github.com/login/oauth/access_token', {
-    method: 'POST',
-    headers: { accept: 'application/json', 'content-type': 'application/json' },
-    body: JSON.stringify({
-      client_id: env.GITHUB_CLIENT_ID,
-      client_secret: env.GITHUB_CLIENT_SECRET,
-      code,
-      code_verifier: verifier,
-      redirect_uri: `${url.origin}/`,
-    }),
-  });
-  const body = await res.json().catch(() => null);
-  return body?.access_token ? json({ token: body.access_token }) : json({ error: 'login_failed' }, 401);
-}
-
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const route = `${request.method} ${url.pathname}`;
     if (route === 'GET /api/stats') return stats(url, env);
-    if (route === 'GET /api/config') return json({ clientId: env.GITHUB_CLIENT_ID, appSlug: env.GITHUB_APP_SLUG });
-    if (route === 'POST /api/token') return exchangeCode(request, url, env);
     return json({ error: 'not_found' }, 404);
   },
 };

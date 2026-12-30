@@ -22,7 +22,9 @@ button:disabled { opacity: .5; cursor: default; }
 #themes { display: flex; gap: 10px; margin-bottom: 18px; }
 #themes button { width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 2px solid var(--line); }
 #themes button[aria-pressed=true] { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--fg); }
-#private { border-top: 2px solid var(--line); padding-top: 18px; margin: 22px 0; }
+#full { border-top: 2px solid var(--line); padding-top: 18px; margin: 22px 0; }
+pre { font: 600 14px/1.6 'JetBrains Mono', monospace; padding: 14px 16px; border: 2px solid var(--line); border-radius: 14px; overflow-x: auto; margin: 0 0 12px; }
+a { color: inherit; }
 .note, footer { color: var(--soft); font-size: 15px; }
 .note { margin-top: 12px; }
 footer { margin-top: 40px; }
