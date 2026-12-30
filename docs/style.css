@@ -1,5 +1,5 @@
-@font-face { font-family: 'Archivo Expanded'; font-weight: 800; src: url(/fonts/archivo-expanded-800.woff2) format('woff2'); font-display: swap; }
-@font-face { font-family: 'JetBrains Mono'; font-weight: 600; src: url(/fonts/jetbrains-mono-600.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'Archivo Expanded'; font-weight: 800; src: url(fonts/archivo-expanded-800.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 600; src: url(fonts/jetbrains-mono-600.woff2) format('woff2'); font-display: swap; }
 :root { --bg: #F6F4EE; --fg: #0B0B0B; --line: #0B0B0B; --soft: #55534E; --accent: #2E3BFF; --on-accent: #F6F4EE; color-scheme: light dark; }
 @media (prefers-color-scheme: dark) { :root { --bg: #0B0B0B; --fg: #F6F4EE; --line: #F6F4EE; --soft: #ABA8A0; --accent: #D4FF3F; --on-accent: #0B0B0B; } }
 * { box-sizing: border-box; }
@@ -9,9 +9,7 @@ main { max-width: 920px; margin: 0 auto; padding: 40px 20px; }
 h1 { font: 800 clamp(30px, 7vw, 60px)/1.05 'Archivo Expanded', system-ui, sans-serif; letter-spacing: -.03em; margin: 0 0 12px; }
 h2 { font-size: 20px; margin: 0 0 6px; }
 p { margin: 0 0 16px; max-width: 60ch; }
-label { display: block; margin-bottom: 6px; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; }
-input { flex: 1 1 200px; min-width: 0; max-width: 360px; font: 600 17px 'JetBrains Mono', monospace; padding: 12px 16px; border: 2px solid var(--line); border-radius: 14px; background: transparent; color: inherit; }
 button { font: inherit; font-weight: 600; padding: 12px 20px; border: 2px solid var(--accent); border-radius: 14px; background: var(--accent); color: var(--on-accent); cursor: pointer; }
 button.quiet { background: transparent; color: var(--fg); border-color: var(--line); }
 button:disabled { opacity: .5; cursor: default; }
@@ -23,7 +21,7 @@ button:disabled { opacity: .5; cursor: default; }
 #themes button { width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 2px solid var(--line); }
 #themes button[aria-pressed=true] { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--fg); }
 #full { border-top: 2px solid var(--line); padding-top: 18px; margin: 22px 0; }
-pre { font: 600 14px/1.6 'JetBrains Mono', monospace; padding: 14px 16px; border: 2px solid var(--line); border-radius: 14px; overflow-x: auto; margin: 0 0 12px; }
+pre { font: 600 14px/1.6 'JetBrains Mono', monospace; padding: 14px 16px; border: 2px solid var(--line); border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 12px; }
 a { color: inherit; }
 .note, footer { color: var(--soft); font-size: 15px; }
 .note { margin-top: 12px; }

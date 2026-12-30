@@ -2,14 +2,13 @@
 
 Your year on GitHub in one picture, with private and work repos counted.
 
-**Quick card:** open the site and type a GitHub username.
-
-**Everything, work included:** needs [GitHub CLI](https://cli.github.com), signed in.
+You need [GitHub CLI](https://cli.github.com), signed in to your account. On Windows it also needs Git Bash, which comes with Git.
 
 ```
-gh extension install kartollikaa/gh-true-wrapped
-gh true-wrapped
+gh extension install kartollikaa/gh-true-wrapped && gh true-wrapped
 ```
+
+Your card opens in a new browser tab. There you can change its colours and save the picture.
 
 Add a year to see an older one: `gh true-wrapped 2025`.
 
@@ -27,14 +26,6 @@ The command reads repo languages and your commit counts through your own `gh` lo
 
 ## Development
 
-```
-npm install
-npm test
-npm run dev
-```
+The page in `docs/` is served by GitHub Pages and has no build step or server. Run tests with `npm test`. To try the command against a local page, run `python3 -m http.server 8787 -d docs` and set `TRUE_WRAPPED_SITE=http://localhost:8787`.
 
-`npm run dev` needs a `.dev.vars` file with `GITHUB_TOKEN=`: a classic token with **no scopes**. A token with more access would undercount its owner. To try the command against a local site, set `TRUE_WRAPPED_SITE=http://localhost:8787`.
-
-Deploy: `npx wrangler secret put GITHUB_TOKEN`, then `npm run deploy`, then put the site address into `SITE` in `gh-true-wrapped`.
-
-An independent project, not affiliated with GitHub. MIT licence; fonts are under the SIL Open Font License (`public/fonts`).
+An independent project, not affiliated with GitHub. MIT licence; fonts are under the SIL Open Font License (`docs/fonts`).

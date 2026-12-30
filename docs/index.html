@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: https://avatars.githubusercontent.com; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>True GitHub Wrapped</title>
+<meta name="description" content="Your real year on GitHub, private and work repos included.">
+<meta property="og:title" content="True GitHub Wrapped">
+<meta property="og:description" content="Your real year on GitHub, private and work repos included.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main>
+  <header id="intro">
+    <h1>True GitHub Wrapped</h1>
+    <p id="lead"></p>
+  </header>
+  <section id="result" hidden>
+    <img id="card" width="720" height="1280" alt="">
+    <div class="side">
+      <div id="themes" role="group"></div>
+      <div class="row">
+        <button id="save"></button>
+        <button id="share" class="quiet"></button>
+      </div>
+      <p id="about" class="note"></p>
+    </div>
+  </section>
+  <p id="status" role="status"></p>
+  <section id="full">
+    <h2 id="full-title"></h2>
+    <pre><code id="command">gh extension install kartollikaa/gh-true-wrapped &amp;&amp; gh true-wrapped</code></pre>
+    <button id="copy" class="quiet"></button>
+    <p id="full-text" class="note"></p>
+    <p class="note"><span id="need-gh"></span> <a href="https://cli.github.com">cli.github.com</a></p>
+  </section>
+  <footer><span id="footer"></span> <a href="https://github.com/kartollikaa/gh-true-wrapped">GitHub</a></footer>
+</main>
+</body>
+</html>

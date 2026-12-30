@@ -95,7 +95,7 @@ export async function drawCard({ year, login, avatar, summary, stars, languages,
     });
     bottom = ly;
   } else {
-    mono('no public code this year', 686, 793, fg, 20, 0, 'right');
+    mono('no commits found', 686, 793, fg, 20, 0, 'right');
     box(34, 815, 652, 29, 10, heat[0]);
   }
 

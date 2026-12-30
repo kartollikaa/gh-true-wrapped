@@ -2,7 +2,7 @@
 # Counts your year with your own gh login and opens the card. Only totals reach the page.
 set -euo pipefail
 
-SITE="${TRUE_WRAPPED_SITE:-https://true-github-wrapped.workers.dev}"
+SITE="${TRUE_WRAPPED_SITE:-https://kartollikaa.github.io/gh-true-wrapped}"
 JOBS=6
 BATCH=8
 
@@ -18,15 +18,17 @@ fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-if ! gh api graphql -f query='query($from:DateTime!,$to:DateTime!){viewer{id login contributionsCollection(from:$from,to:$to){
+if ! gh api graphql -f query='query($from:DateTime!,$to:DateTime!){viewer{id login databaseId
+    repositories(first:100,ownerAffiliations:OWNER,privacy:PUBLIC,orderBy:{field:STARGAZERS,direction:DESC}){nodes{stargazerCount}}
+    contributionsCollection(from:$from,to:$to){
     restrictedContributionsCount contributionCalendar{weeks{contributionDays{date contributionCount}}}}}}' \
   -f from="$year-01-01T00:00:00Z" -f to="$year-12-31T23:59:59Z" \
-  --jq '.data.viewer | .id, .login, .contributionsCollection.restrictedContributionsCount,
+  --jq '.data.viewer | .id, .login, .databaseId, ([.repositories.nodes[].stargazerCount] | add // 0), .contributionsCollection.restrictedContributionsCount,
     ([.contributionsCollection.contributionCalendar.weeks[].contributionDays[].contributionCount | tostring] | join("."))' \
   > "$tmp/me"; then
   echo "Sign in first: gh auth login" >&2; exit 1
 fi
-{ read -r id; read -r login; read -r hidden; read -r days; } < "$tmp/me"
+{ read -r id; read -r login; read -r avatar; read -r stars; read -r hidden; read -r days; } < "$tmp/me"
 echo "Counting $year for @$login. Your token stays on this computer." >&2
 
 if [ "$hidden" = 0 ] && ! gh api -i user 2>/dev/null | grep -i '^x-oauth-scopes:' | grep -Eq '(^|[ ,])(read:)?user([,[:space:]]|$)'; then
@@ -103,8 +105,8 @@ if [ "$skipped" -gt 0 ]; then echo "GitHub refused $skipped repos, so their lang
 languages=$(LC_ALL=C awk -F '\t' '$1 != "repo" && $1 != "skipped" { w[$1] += $2 } END { for (l in w) printf "%d\t%s\n", w[l] * 1000, l }' "$tmp/all" |
   sort -rn | head -n 5 | awk -F '\t' '{ gsub(/%/, "%25", $2); gsub(/#/, "%23", $2); gsub(/\+/, "%2B", $2); gsub(/ /, "%20", $2); gsub(/&/, "%26", $2); printf "%s%s:%s", (NR > 1 ? "," : ""), $2, $1 }')
 
-url="$SITE/?u=$login&y=$year#d=$days&l=$languages&partial=$partial"
-echo "$url"
+url="$SITE/#u=$login&y=$year&a=$avatar&s=$stars&d=$days&l=$languages&partial=$partial"
+echo "Your card: $url"
 case "$(uname -s)" in
   Darwin) open "$url" ;;
   MINGW* | MSYS* | CYGWIN*) rundll32 url.dll,FileProtocolHandler "$url" ;;
