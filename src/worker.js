@@ -8,7 +8,7 @@ const QUERY = `query($login:String!,$from:DateTime!,$to:DateTime!){
       contributionCalendar{weeks{contributionDays{date contributionCount}}}
       commitContributionsByRepository(maxRepositories:100){
         contributions{totalCount}
-        repository{nameWithOwner isPrivate languages(first:6,orderBy:{field:SIZE,direction:DESC}){edges{size node{name}}}}
+        repository{isPrivate languages(first:6,orderBy:{field:SIZE,direction:DESC}){edges{size node{name}}}}
       }
     }
     repositories(first:100,ownerAffiliations:OWNER,privacy:PUBLIC,orderBy:{field:STARGAZERS,direction:DESC}){nodes{stargazerCount}}
@@ -36,20 +36,24 @@ export function shapeStats(user, today) {
     repos: c.commitContributionsByRepository
       .filter((r) => !r.repository.isPrivate)
       .map((r) => ({
-        name: r.repository.nameWithOwner,
         commits: r.contributions.totalCount,
         languages: Object.fromEntries(r.repository.languages.edges.map((e) => [e.node.name, e.size])),
       })),
   };
 }
 
-async function stats(url, env) {
+async function stats(request, url, env, ctx) {
   const login = url.searchParams.get('u') ?? '';
   const year = Number(url.searchParams.get('y'));
   const now = new Date();
   if (!LOGIN.test(login) || !Number.isInteger(year) || year < 2008 || year > now.getUTCFullYear()) {
     return json({ error: 'bad_request' }, 400);
   }
+  const key = new Request(`${url.origin}/api/stats?u=${login.toLowerCase()}&y=${year}`);
+  const cached = await caches.default.match(key);
+  if (cached) return cached;
+  const { success } = await env.LIMITER.limit({ key: request.headers.get('cf-connecting-ip') ?? 'local' });
+  if (!success) return json({ error: 'too_many' }, 429);
   const res = await fetch('https://api.github.com/graphql', {
     method: 'POST',
     headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, 'user-agent': 'true-github-wrapped' },
@@ -60,17 +64,19 @@ async function stats(url, env) {
   });
   const body = await res.json().catch(() => null);
   if (body?.errors?.some((e) => e.type === 'NOT_FOUND')) return json({ error: 'not_found' }, 404);
-  if (!res.ok || !body?.data?.user) return json({ error: 'github' }, 502);
+  if (!res.ok || body?.errors || !body?.data?.user) return json({ error: 'github' }, 502);
   // Calendar dates follow the user's time zone, which can be a day ahead of UTC.
   const today = new Date(now.getTime() + 14 * 3600e3).toISOString().slice(0, 10);
-  return json(shapeStats(body.data.user, today), 200, 'public, max-age=600');
+  const answer = json(shapeStats(body.data.user, today), 200, 'public, max-age=600');
+  ctx.waitUntil(caches.default.put(key, answer.clone()));
+  return answer;
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const route = `${request.method} ${url.pathname}`;
-    if (route === 'GET /api/stats') return stats(url, env);
+    if (route === 'GET /api/stats') return stats(request, url, env, ctx);
     return json({ error: 'not_found' }, 404);
   },
 };

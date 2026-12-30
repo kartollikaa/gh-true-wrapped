@@ -11,7 +11,9 @@ if [ -z "$year" ]; then
   year=$(date -u +%Y)
   if [ "$(date -u +%m)" = 01 ]; then year=$((year - 1)); fi
 fi
-if ! [[ $year =~ ^20[0-9][0-9]$ ]]; then echo "Usage: gh true-wrapped [year]" >&2; exit 1; fi
+if ! [[ $year =~ ^20[0-9][0-9]$ ]] || [ "$year" -lt 2008 ] || [ "$year" -gt "$(date -u +%Y)" ]; then
+  echo "Usage: gh true-wrapped [year], from 2008 to now" >&2; exit 1
+fi
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -32,25 +34,35 @@ if [ "$hidden" = 0 ] && ! gh api -i user 2>/dev/null | grep -i '^x-oauth-scopes:
   echo "  gh auth refresh -h github.com -s read:user" >&2
 fi
 
+stop_if_limited() {
+  if grep -qi 'rate limit' "$1"; then
+    echo "GitHub's request limit is used up. Try again in an hour." >&2; exit 1
+  fi
+}
+
 cursor=""
+partial=0
 while :; do
   args=()
   if [ -n "$cursor" ]; then args=(-f "after=$cursor"); fi
   gh api graphql ${args[@]+"${args[@]}"} -f query='query($after:String){viewer{repositories(first:100,after:$after,
       affiliations:[OWNER,COLLABORATOR,ORGANIZATION_MEMBER],ownerAffiliations:[OWNER,COLLABORATOR,ORGANIZATION_MEMBER],
       orderBy:{field:PUSHED_AT,direction:DESC}){pageInfo{hasNextPage endCursor} nodes{id isFork pushedAt}}}}' \
-    --jq ".data.viewer.repositories | ([.nodes[] | select(. and .pushedAt)] ) as \$n |
-      (if .pageInfo.hasNextPage and ((\$n | last | .pushedAt // \"\") >= \"$year\") then .pageInfo.endCursor else \"-\" end),
-      (\$n[] | select(.isFork | not) | select(.pushedAt >= \"$year\") | .id)" > "$tmp/page" 2> "$tmp/err" || true
-  if ! [ -s "$tmp/page" ]; then cat "$tmp/err" >&2; exit 1; fi
-  cursor=$(head -n 1 "$tmp/page")
-  tail -n +2 "$tmp/page" >> "$tmp/ids"
-  if [ "$cursor" = - ]; then break; fi
+    > "$tmp/page" 2> "$tmp/err" || partial=1
+  stop_if_limited "$tmp/err"
+  # An organisation that blocks gh turns the answer into an error, and gh then skips --jq, so read the raw JSON.
+  if ! grep -q '"pageInfo"' "$tmp/page"; then cat "$tmp/err" >&2; exit 1; fi
+  { grep -Eo '"id":"[^"]+","isFork":false,"pushedAt":"[^"]+"' "$tmp/page" || true; } |
+    awk -F '"' -v year="$year" '$10 >= year { print $4 }' >> "$tmp/ids"
+  oldest=$({ grep -Eo '"pushedAt":"[0-9]+' "$tmp/page" || true; } | tail -n 1 | grep -Eo '[0-9]+$' || true)
+  if ! grep -q '"hasNextPage":true' "$tmp/page" || [ "${oldest:-$year}" -lt "$year" ]; then break; fi
+  cursor=$(grep -Eo '"endCursor":"[^"]+"' "$tmp/page" | cut -d '"' -f 4)
 done
 total=$(wc -l < "$tmp/ids" | tr -d ' ')
 
 count_batch() {
   local out query='{' i=0 repo try
+  if [ -e "$tmp/limited" ]; then return; fi
   out=$(mktemp "$tmp/part.XXXXXX")
   for repo in "$@"; do
     query+="r$i:node(id:\"$repo\"){...on Repository{languages(first:6,orderBy:{field:SIZE,direction:DESC}){edges{size node{name}}}
@@ -61,6 +73,7 @@ count_batch() {
     gh api graphql -f query="$query}" --jq '.data[] | select(.defaultBranchRef.target.history.totalCount > 0) |
       (.defaultBranchRef.target.history.totalCount | sqrt) as $weight | ([.languages.edges[].size] | add) as $bytes |
       ["repo", 1], (.languages.edges[] | [.node.name, $weight * .size / $bytes]) | @tsv' > "$out" 2> "$out.err" && break
+    if grep -qi 'rate limit' "$out.err"; then cp "$out.err" "$tmp/limited"; return; fi
     # One blocked repo fails the whole answer, so ask for each repo on its own.
     if [ "$#" -gt 1 ]; then
       rm "$out"
@@ -79,17 +92,18 @@ if [ "$total" -gt 0 ]; then
   xargs -n "$BATCH" -P "$JOBS" bash -c 'count_batch "$@"' _ < "$tmp/ids"
   echo >&2
 fi
+if [ -e "$tmp/limited" ]; then stop_if_limited "$tmp/limited"; fi
 find "$tmp" -name 'part.*' ! -name '*.err' -exec cat {} + > "$tmp/all"
 
 sum_of() { awk -F '\t' -v key="$1" '$1 == key { n += $2 } END { print n + 0 }' "$tmp/all"; }
 skipped=$(sum_of skipped)
 echo "Your commits were found in $(sum_of repo) repos." >&2
-if [ "$skipped" -gt 0 ]; then echo "GitHub refused $skipped repos, so their languages are missing." >&2; fi
+if [ "$skipped" -gt 0 ]; then echo "GitHub refused $skipped repos, so their languages are missing." >&2; partial=1; fi
 
 languages=$(LC_ALL=C awk -F '\t' '$1 != "repo" && $1 != "skipped" { w[$1] += $2 } END { for (l in w) printf "%d\t%s\n", w[l] * 1000, l }' "$tmp/all" |
   sort -rn | head -n 5 | awk -F '\t' '{ gsub(/%/, "%25", $2); gsub(/#/, "%23", $2); gsub(/\+/, "%2B", $2); gsub(/ /, "%20", $2); gsub(/&/, "%26", $2); printf "%s%s:%s", (NR > 1 ? "," : ""), $2, $1 }')
 
-url="$SITE/?u=$login&y=$year#d=$days&l=$languages"
+url="$SITE/?u=$login&y=$year#d=$days&l=$languages&partial=$partial"
 echo "$url"
 case "$(uname -s)" in
   Darwin) open "$url" ;;

@@ -21,7 +21,7 @@ The command reads repo languages and your commit counts through your own `gh` lo
 
 - **Commits** is GitHub's contribution count: commits, pull requests, issues and reviews.
 - **Languages** describe the repos you commit to, not the lines you wrote. Each repo's language shares are multiplied by the square root of your commits on its default branch. Forks are skipped.
-- **Stars** are all-time, on your own public repos.
+- **Stars** are all-time, on your 100 most starred public repos.
 - **Work repos** count when the organisation lets `gh` in. The command says how many repos GitHub refused.
 - **Streak** can change between runs: GitHub sometimes answers the same request with activity moved to a neighbouring day.
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultYear, fullerDays, languageShares, parseCounted, shades, summarize } from '../public/core.js';
-import { shapeStats } from '../src/worker.js';
+import worker, { shapeStats } from '../src/worker.js';
 
 test('summary counts totals, longest streak and best periods', () => {
   const s = summarize([['2026-01-30', 1], ['2026-01-31', 2], ['2026-02-01', 9], ['2026-02-02', 0], ['2026-02-03', 1]]);
@@ -31,6 +31,19 @@ test('link data from the command becomes days and percents', () => {
   assert.deepEqual(languages, [{ name: 'C++', percent: 75 }, { name: 'Go', percent: 25 }]);
 });
 
+test('a link without a clean result flag counts as partial', () => {
+  assert.equal(parseCounted('#d=1&l=Go:1', 2026).partial, true);
+  assert.equal(parseCounted('#d=1&l=Go:1&partial=0', 2026).partial, false);
+});
+
+test('an incomplete GitHub answer is an error, not a card', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ data: { user: {} }, errors: [{ type: 'FORBIDDEN' }] }));
+  globalThis.caches = { default: { match: async () => undefined, put: async () => {} } };
+  const env = { LIMITER: { limit: async () => ({ success: true }) } };
+  const res = await worker.fetch(new Request('https://x.dev/api/stats?u=me&y=2026'), env, { waitUntil() {} });
+  assert.equal(res.status, 502);
+});
+
 test('broken or missing link data is ignored', () => {
   for (const hash of ['', '#d=', '#d=1.x', '#d=-5']) assert.equal(parseCounted(hash, 2026), null);
 });
@@ -51,13 +64,13 @@ test('idle days get the empty shade', () => {
 });
 
 test('private repos visible to the server token never reach visitors', () => {
-  const repo = (nameWithOwner, isPrivate) => ({ contributions: { totalCount: 1 }, repository: { nameWithOwner, isPrivate, languages: { edges: [] } } });
+  const repo = (totalCount, isPrivate) => ({ contributions: { totalCount }, repository: { isPrivate, languages: { edges: [] } } });
   const stats = shapeStats({
     login: 'me', avatarUrl: '', repositories: { nodes: [] },
     contributionsCollection: {
       restrictedContributionsCount: 0, contributionCalendar: { weeks: [] },
-      commitContributionsByRepository: [repo('me/open', false), repo('me/secret', true)],
+      commitContributionsByRepository: [repo(1, false), repo(2, true)],
     },
   }, '2026-12-30');
-  assert.deepEqual(stats.repos.map((r) => r.name), ['me/open']);
+  assert.deepEqual(stats.repos.map((r) => r.commits), [1]);
 });

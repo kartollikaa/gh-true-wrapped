@@ -72,6 +72,7 @@ export function parseCounted(hash, year) {
   return {
     days: counts.map((n, i) => [new Date(start + i * 864e5).toISOString().slice(0, 10), Number(n)]),
     languages: weights.length ? toPercent(weights) : [],
+    partial: params.get('partial') !== '0',
   };
 }
 
