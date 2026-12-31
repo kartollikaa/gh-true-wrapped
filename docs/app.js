@@ -1,5 +1,6 @@
 import { parseCard, summarize } from './core.js';
 import { drawCard, THEMES } from './card.js';
+import { countEvent, countPage } from './stats.js';
 import { lang, t } from './text.js';
 
 const $ = (id) => document.getElementById(id);
@@ -45,10 +46,15 @@ async function render() {
   $('result').hidden = false;
 }
 
-$('save').onclick = () => Object.assign(document.createElement('a'), { href: $('card').src, download: fileName }).click();
+$('save').onclick = () => {
+  Object.assign(document.createElement('a'), { href: $('card').src, download: fileName }).click();
+  countEvent('save');
+};
 
 async function start() {
-  if (!card) { say(location.hash.length > 1 ? t.broken : ''); return; }
+  const broken = !card && location.hash.length > 1;
+  countPage(card ? '/card' : broken ? '/broken-link' : '/');
+  if (!card) { say(broken ? t.broken : ''); return; }
   $('intro').hidden = true;
   say(t.loading);
   avatar = await loadAvatar(card.avatarId);
@@ -56,10 +62,11 @@ async function start() {
   say(card.partial ? t.counted_partly : t.counted);
 }
 
-$('share').onclick = () => navigator.share({ files: [new File([blob], fileName, { type: 'image/png' })] }).catch(() => {});
+$('share').onclick = () => navigator.share({ files: [new File([blob], fileName, { type: 'image/png' })] }).then(() => countEvent('share'), () => {});
 $('copy').onclick = async () => {
   await navigator.clipboard.writeText($('command').textContent);
   $('copy').textContent = t.copied;
+  countEvent('copy-command');
 };
 
 setText();

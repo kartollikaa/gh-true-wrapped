@@ -16,6 +16,8 @@ Add a year to see an older one: `gh true-wrapped 2025`.
 
 The command reads repo languages and your commit counts through your own `gh` login. It opens the site with daily totals and language weights after `#` in the link; browsers do not send that part to the server. Code, repo names and your token stay with you. Anyone you give the full link to can see those totals.
 
+The site counts visits with [GoatCounter](https://www.goatcounter.com), without cookies. It is told which kind of page was opened (start page, card or damaged link), the site you came from, and whether you saved or shared the picture or copied the command. Like any site, it also receives your IP address and browser version. Your login and totals are not sent.
+
 ## How it counts
 
 - **Commits** is GitHub's contribution count: commits, pull requests, issues and reviews.
